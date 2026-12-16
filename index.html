@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>সমিতি হিসাব ব্যবস্থাপনা</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #0b1220;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --accent-dark: #059669;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    .container { max-width: 980px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--card);
+      padding: 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 1.35rem; }
+    .sub { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+    .badge {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: #1f2937;
+      border: 1px solid var(--border);
+    }
+    .badge.mod {
+      background: rgba(16, 185, 129, 0.15);
+      color: #6ee7b7;
+      border-color: var(--accent);
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .stat {
+      background: var(--card);
+      padding: 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .stat .label { color: var(--muted); font-size: 0.82rem; }
+    .stat .val { font-size: 1.3rem; font-weight: 700; margin-top: 6px; }
+    .card {
+      background: var(--card);
+      padding: 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .row-form {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    input, select, button {
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-size: 0.92rem;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      transition: 0.15s;
+    }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #052e16; }
+    button.primary:hover { background: var(--accent-dark); color: #fff; }
+    button.danger { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border-color: var(--danger); }
+    button.warn { background: rgba(245, 158, 11, 0.15); color: #fcd34d; border-color: var(--warn); }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+    }
+    th { color: var(--muted); font-size: 0.82rem; }
+    .msg {
+      margin-top: 10px;
+      font-size: 0.88rem;
+      color: #6ee7b7;
+      min-height: 20px;
+    }
+    .msg.err { color: #fca5a5; }
+    .mod-only.locked { opacity: 0.55; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1 id="somitiTitle">সমিতি হিসাব বোর্ড</h1>
+        <div class="sub" id="somitiSubtitle">সদস্যদের জন্য স্বচ্ছ হিসাব • মডারেটর পিন দিয়ে নিয়ন্ত্রিত</div>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <span id="roleBadge" class="badge">Member View (Read-Only)</span>
+        <button id="pinBtn" class="warn" onclick="toggleModModal()">Moderator PIN</button>
+        <button onclick="loadData()">Refresh</button>
+      </div>
+    </header>
+
+    <div id="pinBox" class="card" style="display:none;">
+      <strong>Moderator লগইন / লকআউট</strong>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;">
+        <input type="password" id="pinInput" placeholder="Moderator PIN লিখুন" />
+        <button class="primary" onclick="unlockMod()">Unlock</button>
+        <button onclick="lockMod()">Lock</button>
+      </div>
+      <div id="pinStatus" class="msg"></div>
+    </div>
+
+    <div class="grid-3">
+      <div class="stat">
+        <div class="label">মোট জমা (Deposit)</div>
+        <div class="val" id="totalDeposit">0</div>
+      </div>
+      <div class="stat">
+        <div class="label">মোট খরচ / উত্তোলন (Expense)</div>
+        <div class="val" id="totalExpense">0</div>
+      </div>
+      <div class="stat">
+        <div class="label">বর্তমান তহবিল (Balance)</div>
+        <div class="val" id="netBalance">0</div>
+      </div>
+    </div>
+
+    <div class="card mod-only locked" id="txFormCard">
+      <strong id="formTitle">নতুন লেনদেন যোগ করুন (Moderator)</strong>
+      <div class="row-form">
+        <input type="date" id="txDate" />
+        <input type="text" id="txMember" placeholder="সদস্যের নাম" />
+        <select id="txType">
+          <option value="Deposit">Deposit (জমা)</option>
+          <option value="Expense">Expense (খরচ)</option>
+        </select>
+        <input type="number" id="txAmount" placeholder="টাকার পরিমাণ" step="any" />
+        <input type="text" id="txNote" placeholder="নোট / বিবরণ" />
+      </div>
+      <div style="display:flex; gap:10px; margin-top:12px; flex-wrap:wrap;">
+        <button class="primary" id="saveTxBtn" onclick="submitTransaction()">Save Entry</button>
+        <button onclick="resetForm()">Clear</button>
+      </div>
+      <div id="txMsg" class="msg"></div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <strong>লেনদেনের তালিকা ও সারসংক্ষেপ</strong>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <input type="month" id="monthFilter" onchange="renderAll()" />
+          <input type="text" id="searchInput" placeholder="নাম বা নোট খুঁজুন..." oninput="renderAll()" />
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Member</th>
+              <th>Type</th>
+              <th>Amount</th>
+              <th>Note</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="txBody">
+            <tr><td colspan="6">ডাটা লোড হচ্ছে...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <strong>মাসিক ও বার্ষিক সারসংক্ষেপ</strong>
+      <div class="table-wrap" style="margin-top:10px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Period (YYYY-MM)</th>
+              <th>Deposit</th>
+              <th>Expense</th>
+              <th>Net</th>
+            </tr>
+          </thead>
+          <tbody id="summaryBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card mod-only locked" id="settingsCard">
+      <strong>সমিতির সেটিংস (Moderator)</strong>
+      <div class="row-form">
+        <input type="text" id="setName" placeholder="সমিতির নাম" />
+        <input type="text" id="setCurrency" placeholder="মুদ্রা (যেমন: ৳ বা €)" />
+      </div>
+      <div style="margin-top:12px;">
+        <button class="primary" onclick="saveSettings()">Save Settings</button>
+      </div>
+      <div id="setMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbya-_JIA4ZAxmk_8v-WcceXvVTTTMbd5XigaCdWLZ-9VB5sIMGIfkHzzKU-sdYG3l92/exec";
+
+    let state = {
+      transactions: [],
+      settings: {},
+      pin: "",
+      isMod: false,
+      editingRow: null
+    };
+
+    document.getElementById("txDate").valueAsDate = new Date();
+
+    function toggleModModal() {
+      const box = document.getElementById("pinBox");
+      box.style.display = box.style.display === "none" ? "block" : "none";
+    }
+
+    function unlockMod() {
+      const val = document.getElementById("pinInput").value.trim();
+      const status = document.getElementById("pinStatus");
+      if (!val) {
+        status.textContent = "দয়া করে PIN লিখুন।";
+        status.className = "msg err";
+        return;
+      }
+      state.pin = val;
+      state.isMod = true;
+      updateModUI();
+      status.textContent = "Moderator মোড সক্রিয় হয়েছে (পরিবর্তন করার সময় সার্ভার PIN যাচাই করবে)।";
+      status.className = "msg";
+    }
+
+    function lockMod() {
+      state.pin = "";
+      state.isMod = false;
+      document.getElementById("pinInput").value = "";
+      resetForm();
+      updateModUI();
+      document.getElementById("pinStatus").textContent = "লক করা হয়েছে (শুধু দেখার মোড)।";
+      document.getElementById("pinStatus").className = "msg";
+    }
+
+    function updateModUI() {
+      const badge = document.getElementById("roleBadge");
+      const modCards = document.querySelectorAll(".mod-only");
+      if (state.isMod) {
+        badge.textContent = "Moderator Unlocked";
+        badge.className = "badge mod";
+        modCards.forEach(el => el.classList.remove("locked"));
+      } else {
+        badge.textContent = "Member View (Read-Only)";
+        badge.className = "badge";
+        modCards.forEach(el => el.classList.add("locked"));
+      }
+      renderAll();
+    }
+
+    async function loadData() {
+      const tbody = document.getElementById("txBody");
+      tbody.innerHTML = '<tr><td colspan="6">ডাটা লোড হচ্ছে...</td></tr>';
+      try {
+        const res = await fetch(API_URL, { method: "GET" });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "ডাটা আনা যায়নি");
+        state.transactions = Array.isArray(data.transactions) ? data.transactions : [];
+        state.settings = data.settings || {};
+        applySettings();
+        renderAll();
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="6" style="color:#fca5a5;">ত্রুটি: ${err.message}</td></tr>`;
+      }
+    }
+
+    function applySettings() {
+      const name = state.settings.somitiName || "সমিতি হিসাব বোর্ড";
+      const currency = state.settings.currency || "";
+      document.getElementById("somitiTitle").textContent = name;
+      document.getElementById("somitiSubtitle").textContent =
+        currency ? `মুদ্রা: ${currency} • সদস্যদের জন্য স্বচ্ছ হিসাব` : "সদস্যদের জন্য স্বচ্ছ হিসাব • মডারেটর পিন দিয়ে নিয়ন্ত্রিত";
+      document.getElementById("setName").value = state.settings.somitiName || "";
+      document.getElementById("setCurrency").value = state.settings.currency || "";
+    }
+
+    function fmtNum(n) {
+      const cur = state.settings.currency ? state.settings.currency + " " : "";
+      return cur + Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
+    }
+
+    function renderAll() {
+      const monthVal = document.getElementById("monthFilter").value;
+      const searchVal = document.getElementById("searchInput").value.trim().toLowerCase();
+
+      const filtered = state.transactions.filter(tx => {
+        const matchMonth = !monthVal || String(tx.date || "").startsWith(monthVal);
+        const hay = `${tx.member || ""} ${tx.note || ""} ${tx.type || ""}`.toLowerCase();
+        const matchSearch = !searchVal || hay.includes(searchVal);
+        return matchMonth && matchSearch;
+      });
+
+      let dep = 0, exp = 0;
+      filtered.forEach(tx => {
+        const amt = Number(tx.amount) || 0;
+        if (String(tx.type).toLowerCase() === "expense") exp += amt;
+        else dep += amt;
+      });
+
+      document.getElementById("totalDeposit").textContent = fmtNum(dep);
+      document.getElementById("totalExpense").textContent = fmtNum(exp);
+      document.getElementById("netBalance").textContent = fmtNum(dep - exp);
+
+      const tbody = document.getElementById("txBody");
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="6">কোনো লেনদেন পাওয়া যায়নি।</td></tr>';
+      } else {
+        tbody.innerHTML = filtered.map(tx => `
+          <tr>
+            <td>${escapeHtml(tx.date)}</td>
+            <td>${escapeHtml(tx.member)}</td>
+            <td>${escapeHtml(tx.type)}</td>
+            <td>${fmtNum(tx.amount)}</td>
+            <td>${escapeHtml(tx.note)}</td>
+            <td>
+              ${state.isMod ? `
+                <button onclick='startEdit(${JSON.stringify(tx)})'>Edit</button>
+                <button class="danger" onclick="deleteTx(${tx.row})">Delete</button>
+              ` : `<span style="color:var(--muted);">Locked</span>`}
+            </td>
+          </tr>
+        `).join("");
+      }
+
+      renderSummary(state.transactions);
+    }
+
+    function renderSummary(list) {
+      const map = {};
+      list.forEach(tx => {
+        const ym = String(tx.date || "").slice(0, 7) || "Unknown";
+        if (!map[ym]) map[ym] = { deposit: 0, expense: 0 };
+        const amt = Number(tx.amount) || 0;
+        if (String(tx.type).toLowerCase() === "expense") map[ym].expense += amt;
+        else map[ym].deposit += amt;
+      });
+
+      const keys = Object.keys(map).sort().reverse();
+      const sBody = document.getElementById("summaryBody");
+      if (!keys.length) {
+        sBody.innerHTML = '<tr><td colspan="4">কোনো সারসংক্ষেপ নেই।</td></tr>';
+        return;
+      }
+      sBody.innerHTML = keys.map(k => {
+        const d = map[k].deposit;
+        const e = map[k].expense;
+        return `
+          <tr>
+            <td>${escapeHtml(k)}</td>
+            <td>${fmtNum(d)}</td>
+            <td>${fmtNum(e)}</td>
+            <td>${fmtNum(d - e)}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function startEdit(tx) {
+      if (!state.isMod) return;
+      state.editingRow = tx.row;
+      document.getElementById("formTitle").textContent = `লেনদেন এডিট করুন (Row #${tx.row})`;
+      document.getElementById("txDate").value = tx.date || "";
+      document.getElementById("txMember").value = tx.member || "";
+      document.getElementById("txType").value = tx.type || "Deposit";
+      document.getElementById("txAmount").value = tx.amount || "";
+      document.getElementById("txNote").value = tx.note || "";
+      document.getElementById("saveTxBtn").textContent = "Update Entry";
+    }
+
+    function resetForm() {
+      state.editingRow = null;
+      document.getElementById("formTitle").textContent = "নতুন লেনদেন যোগ করুন (Moderator)";
+      document.getElementById("txDate").valueAsDate = new Date();
+      document.getElementById("txMember").value = "";
+      document.getElementById("txType").value = "Deposit";
+      document.getElementById("txAmount").value = "";
+      document.getElementById("txNote").value = "";
+      document.getElementById("saveTxBtn").textContent = "Save Entry";
+    }
+
+    async function postAction(bodyObj) {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(Object.assign({ pin: state.pin }, bodyObj))
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "অপারেশন ব্যর্থ হয়েছে");
+      return data;
+    }
+
+    async function submitTransaction() {
+      const msg = document.getElementById("txMsg");
+      msg.textContent = "";
+      msg.className = "msg";
+
+      const tx = {
+        date: document.getElementById("txDate").value,
+        member: document.getElementById("txMember").value.trim(),
+        type: document.getElementById("txType").value,
+        amount: Number(document.getElementById("txAmount").value),
+        note: document.getElementById("txNote").value.trim()
+      };
+
+      if (!tx.date || !tx.member || !tx.amount) {
+        msg.textContent = "Date, Member এবং Amount পূরণ করুন।";
+        msg.className = "msg err";
+        return;
+      }
+
+      try {
+        let data;
+        if (state.editingRow) {
+          data = await postAction({ action: "update", row: state.editingRow, transaction: tx });
+          msg.textContent = "লেনদেন আপডেট হয়েছে।";
+        } else {
+          data = await postAction({ action: "add", transaction: tx });
+          msg.textContent = "নতুন লেনদেন যোগ হয়েছে।";
+        }
+        if (Array.isArray(data.transactions)) state.transactions = data.transactions;
+        resetForm();
+        renderAll();
+      } catch (err) {
+        msg.textContent = "ত্রুটি: " + err.message;
+        msg.className = "msg err";
+      }
+    }
+
+    async function deleteTx(rowNum) {
+      if (!state.isMod) return;
+      const msg = document.getElementById("txMsg");
+      try {
+        const data = await postAction({ action: "delete", row: rowNum });
+        if (Array.isArray(data.transactions)) state.transactions = data.transactions;
+        renderAll();
+        msg.textContent = `Row #${rowNum} ডিলিট হয়েছে।`;
+        msg.className = "msg";
+      } catch (err) {
+        msg.textContent = "ডিলিট ত্রুটি: " + err.message;
+        msg.className = "msg err";
+      }
+    }
+
+    async function saveSettings() {
+      const msg = document.getElementById("setMsg");
+      msg.textContent = "";
+      msg.className = "msg";
+      try {
+        const newSettings = {
+          somitiName: document.getElementById("setName").value.trim(),
+          currency: document.getElementById("setCurrency").value.trim()
+        };
+        const data = await postAction({ action: "saveSettings", settings: newSettings });
+        state.settings = data.settings || Object.assign({}, state.settings, newSettings);
+        applySettings();
+        renderAll();
+        msg.textContent = "সেটিংস সংরক্ষিত হয়েছে।";
+        msg.className = "msg";
+      } catch (err) {
+        msg.textContent = "সেটিংস ত্রুটি: " + err.message;
+        msg.className = "msg err";
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
